@@ -27,7 +27,7 @@ object Sync {
             if (r.name.isNotEmpty()) store.deviceName = r.name
             when {
                 r.status != "ok" -> { store.ordersJson = ""; null }        // pending / blocked / unknown: אין מה להציג
-                r.error != null -> "שגיאה בחישוב ההזמנות (${r.error})"
+                r.error != null -> "שגיאה בקריאת הקטלוג (${r.error})"
                 else -> { store.ordersJson = raw; store.updatedAt = System.currentTimeMillis(); null }
             }
         } catch (e: Exception) {

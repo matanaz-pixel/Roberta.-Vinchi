@@ -44,6 +44,14 @@ const ADMIN_ROLE = 'מנהל';         // כתבו "מנהל" בעמודת "תפ
 const DEV_REQ_GLOBAL = 20;        // בקשות גישה חדשות לכל 10 דקות, לכולם יחד
 const DEV_PENDING_MAX = 100;      // תקרה לבקשות שלא אושרו. מעבר לזה נדחות עד שמנקים את הטאב
 const STOCK_TABS = { cold: 'מלאי-פס קר', hot: 'מלאי-פס חם', tabun: 'מלאי-טאבון' };   // טאב לכל פס (אפליקציית המלאי)
+const SUPPLIERS_SHEET = 'ספקים';               // קטלוג הספקים: ספק | טלפון | ימים | מוצר | יחידה | הערה (שורה לכל מוצר). נערך ידנית בגיליון
+const ORDER_LOG_SHEET = 'היסטוריית הזמנות';    // כל הזמנה שנשמרה מהווידג'ט: זמן | ספק | מוצר | יש | הוזמן | מכשיר. ממנה "לומדים"
+const LOG_HEADERS = ['זמן', 'ספק', 'מוצר', 'יש', 'הוזמן', 'מכשיר'];
+const LOG_READ_MAX = 6000;        // כמה שורות אחרונות מהיסטוריה נקראות לחישוב הלמידה
+const ORDER_MIN = 3;              // כמה הזמנות של מוצר צריך כדי להציע כמות
+const ORDER_POST_MAX = 20;        // שמירות הזמנה לכל 10 דקות, לכולם יחד
+const ORDER_ITEMS_MAX = 250;      // מוצרים לכל היותר בשמירה אחת
+const ORDER_QTY_MAX = 100000;
 const STOCK_MAX_CSV = 300000;     // תקרת גודל לטאב מלאי. מעבר לזה הטאב לא נשלח (חותכים ושולחים CSV שבור זה גרוע יותר)
 const SEEN_EVERY_S = 3600;        // "נראה לאחרונה" מתעדכן לכל היותר פעם בשעה למכשיר
 
@@ -66,6 +74,7 @@ function doPost(e) {
     const d = JSON.parse(e.postData.contents);
     if (d.website) return reply('ok');                       // מלכודת לבוטים
     if (d.a === 'request') return handleRequest(d);          // בקשת גישה של מכשיר חדש
+    if (d.a === 'order') return handleOrder(d);              // שמירת הזמנת ספק (מהווידג'ט של אנדרואיד)
     const cat = clip(d.cat, 100).trim(), title = clip(d.title, 200).trim(), field = clip(d.field, 30);
     const proposed = clip(d.proposed, 5000).trim();
     const sender = clean(clip(d.sender, 60)).trim();
@@ -191,6 +200,119 @@ function handleStock(id) {
   return json(r.st);
 }
 
+
+// ============ הזמנות ספקים (הווידג'ט של אנדרואיד) ============
+// הקטלוג בטאב "ספקים", ההיסטוריה בטאב "היסטוריית הזמנות". מכל הזמנה נלמד: כמה בדרך כלל מזמינים, לאיזו רמת מלאי מגיעים, וכל כמה זמן.
+const median = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const round2 = v => Math.round(v * 100) / 100;
+
+/** פונקציה טהורה. entries: [{t (ms), have (מספר או null), ordered}] מהישן לחדש. מחזיר מה שנלמד על מוצר אחד. */
+function productStats(entries) {
+  const orders = entries.filter(e => e.ordered > 0);
+  const st = { n: orders.length, target: null, typical: null, interval: null, last: null, lastQty: null, whole: orders.every(e => Number.isInteger(e.ordered)) };
+  if (!orders.length) return st;
+  st.last = orders[orders.length - 1].t; st.lastQty = orders[orders.length - 1].ordered;
+  st.typical = round2(median(orders.map(e => e.ordered)));
+  const levels = orders.filter(e => e.have !== null).map(e => e.have + e.ordered);   // "הרמה שרציתי להגיע אליה" = מה שהיה + מה שהזמנתי
+  if (levels.length >= ORDER_MIN) st.target = round2(median(levels));
+  if (orders.length >= 2) { const gaps = []; for (let i = 1; i < orders.length; i++) gaps.push((orders[i].t - orders[i - 1].t) / 86400000); st.interval = round2(median(gaps)); }
+  return st;
+}
+
+function readCatalog() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(SUPPLIERS_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const rows = sh.getRange(1, 1, sh.getLastRow(), Math.max(6, sh.getLastColumn())).getValues();
+  const head = rows[0].map(h => String(h).trim());
+  const ix = n => head.indexOf(n);
+  const si = ix('ספק'), pi = ix('מוצר');
+  if (si < 0 || pi < 0) return [];
+  const get = (r, n) => { const i = ix(n); return i < 0 ? '' : clean(String(r[i] == null ? '' : r[i])).trim(); };
+  const out = [], byName = {};
+  rows.slice(1).forEach(r => {
+    const sname = clean(String(r[si])).trim().slice(0, 60), pname = clean(String(r[pi])).trim().slice(0, 100);
+    if (!sname || !pname) return;
+    let s = byName[sname];
+    if (!s) { s = byName[sname] = { name: sname, phone: get(r, 'טלפון').slice(0, 30), days: get(r, 'ימים').slice(0, 30), products: [] }; out.push(s); }
+    if (!s.products.some(p => p.name === pname)) s.products.push({ name: pname, unit: get(r, 'יחידה').slice(0, 20), note: get(r, 'הערה').slice(0, 80) });
+  });
+  return out;
+}
+
+function logSheet() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(ORDER_LOG_SHEET);
+  if (sh) return sh;
+  sh = ss.insertSheet(ORDER_LOG_SHEET, ss.getSheets().length);
+  sh.appendRow(LOG_HEADERS);
+  sh.setFrozenRows(1);
+  sh.getRange(1, 1, 1, LOG_HEADERS.length).setFontWeight('bold');
+  return sh;
+}
+
+/** מפתח ספק|מוצר -> רשומות [{t, have, ordered}] מהישן לחדש, מהשורות האחרונות בהיסטוריה. */
+function readLog() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(ORDER_LOG_SHEET);
+  const out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  const n = Math.min(LOG_READ_MAX, sh.getLastRow() - 1);
+  sh.getRange(sh.getLastRow() - n + 1, 1, n, LOG_HEADERS.length).getValues().forEach(r => {
+    const t = r[0] instanceof Date ? r[0].getTime() : Date.parse(r[0]);
+    const have = r[3] === '' || r[3] === null ? null : Number(r[3]), ordered = Number(r[4]);
+    if (!isFinite(t) || !isFinite(ordered) || (have !== null && !isFinite(have))) return;
+    (out[r[1] + '|' + r[2]] = out[r[1] + '|' + r[2]] || []).push({ t, have, ordered });
+  });
+  Object.keys(out).forEach(k => out[k].sort((a, b) => a.t - b.t));
+  return out;
+}
+
+/** doGet?a=orders&d=<מזהה>: קטלוג הספקים והמוצרים, עם מה שנלמד על כל מוצר. למכשיר מאושר בלבד. */
+function handleOrders(id) {
+  const r = approvedDevice(id);
+  if (!r.dev) return json(r.st);
+  try {
+    const log = readLog();
+    r.st.suppliers = readCatalog().map(s => ({ name: s.name, phone: s.phone, days: s.days, products: s.products.map(p => ({ name: p.name, unit: p.unit, note: p.note, stats: productStats(log[s.name + '|' + p.name] || []) })) }));
+  } catch (err) {
+    r.st.suppliers = []; r.st.error = 'read_failed';
+  }
+  return json(r.st);
+}
+
+const qtyOrNull = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return isFinite(n) && n >= 0 && n <= ORDER_QTY_MAX ? Math.round(n * 100) / 100 : NaN; };
+
+/** doPost {a:'order', dev, supplier, items:[{name, have, ordered}]}: שומר בהיסטוריה (ממנה לומדים). לא שולח כלום לספק. */
+function handleOrder(d) {
+  const r = approvedDevice(d.dev);
+  if (!r.dev) return json(r.st);
+  const supplier = clean(clip(d.supplier, 60)).trim();
+  const items = Array.isArray(d.items) ? d.items : null;
+  if (!supplier || !items || items.length > ORDER_ITEMS_MAX) return reply('invalid');
+  const lock = LockService.getScriptLock();
+  let locked = false;
+  try {
+    lock.waitLock(15000); locked = true;
+    if (!windowOk('ord', ORDER_POST_MAX)) return reply('busy');
+    const cat = readCatalog().filter(s => s.name === supplier)[0];
+    if (!cat) return reply('unknown');
+    const known = {}; cat.products.forEach(p => { known[p.name] = true; });
+    const now = new Date(), rows = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i] || {}, name = clean(clip(it.name, 100)).trim();
+      if (!Object.prototype.hasOwnProperty.call(known, name)) return reply('unknown');
+      const have = qtyOrNull(it.have), ordered = qtyOrNull(it.ordered);
+      if (Number.isNaN(have) || Number.isNaN(ordered)) return reply('invalid');
+      if (have === null && !ordered) continue;                       // אין מה לרשום
+      rows.push([now, supplier, name, have === null ? '' : have, ordered || 0, r.dev.name].map(safe));
+    }
+    if (rows.length) { const sh = logSheet(); sh.getRange(sh.getLastRow() + 1, 1, rows.length, LOG_HEADERS.length).setValues(rows); }
+    return json({ status: 'ok', saved: rows.length });
+  } catch (err) {
+    return reply('error');
+  } finally {
+    if (locked) { try { lock.releaseLock(); } catch (x) {} }
+  }
+}
 
 /** בדיקת תקינות לגיליון: מוצר בטאב מלאי שעמודת "מתכון" שלו מצביעה על שם שאין בטאב המתכונים. מוצג רק למנהל. */
 function stockLint() {
@@ -376,8 +498,6 @@ const reply = s => ContentService.createTextOutput(s);
 // ============ דוח שבועי במייל ============
 // הפעלה חד-פעמית: בעורך הסקריפט בוחרים את הפונקציה setupWeeklyReport ולוחצים "הפעל". נוצר טריגר שרץ בכל יום ראשון בבוקר.
 // בדיקה ידנית: הפעלת weeklyReport. הדוח נשלח למייל של בעל הגיליון.
-const SUPPLIER_COL = 'ספק';          // עמודה אופציונלית בטאבי המלאי: מאיפה מזמינים את המוצר
-const TARGET_COL = 'יעד הזמנה';      // עמודה אופציונלית: הכמות שרוצים שתהיה במלאי (ביחידת המוצר). הזמנה = יעד פחות מה שנספר
 const FB_URL = 'https://roberta-s-breaks-default-rtdb.europe-west1.firebasedatabase.app';
 const REPORT_DAYS = 7;
 const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
@@ -411,64 +531,14 @@ function stockDefsFromSheets() {
     const rows = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
     const head = rows[0].map(h => String(h).trim());
     const pi = head.indexOf('מוצר'), ui = head.indexOf('יחידה');
-    const si = head.indexOf(SUPPLIER_COL), ti = head.indexOf(TARGET_COL);   // אופציונליים: רק מוצר עם ספק ויעד נכנס להזמנות
     const di = DAY_NAMES.map(d => head.indexOf(d));
     if (pi < 0 || di.some(i => i < 0)) return;
     rows.slice(1).forEach(r => {
       const name = String(r[pi]).trim(); if (!name) return;
-      const tv = ti >= 0 ? parseFloat(String(r[ti]).replace(',', '.')) : NaN;
-      out[k].push({ name, unit: ui >= 0 ? String(r[ui]).trim() : '', supplier: si >= 0 ? clean(String(r[si])).trim().slice(0, 40) : '', target: isFinite(tv) && tv > 0 ? tv : null, base: di.map(i => { const v = parseFloat(String(r[i]).replace(',', '.')); return isFinite(v) && v > 0 ? v : null; }) });
+      out[k].push({ name, unit: ui >= 0 ? String(r[ui]).trim() : '', base: di.map(i => { const v = parseFloat(String(r[i]).replace(',', '.')); return isFinite(v) && v > 0 ? v : null; }) });
     });
   });
   return out;
-}
-
-/** פונקציה טהורה. defs: כמו stockDefsFromSheets. counts: { cold: {t, by, date, items} | null }. מחזיר הזמנות לפי ספק. */
-function buildOrders(defs, counts) {
-  const bySupplier = {}, uncounted = [];
-  let asOf = 0;
-  Object.keys(STATION_NAMES).forEach(st => {
-    const c = counts[st];
-    (defs[st] || []).forEach(p => {
-      if (!p.supplier || p.target === null) return;
-      const v = c && c.items ? c.items[sanitizeKeyGs(p.name)] : undefined;
-      if (typeof v !== 'number' || !isFinite(v) || v < 0) { uncounted.push({ name: p.name, station: STATION_NAMES[st], supplier: p.supplier }); return; }
-      if (c.t > asOf) asOf = c.t;
-      const order = Math.round((p.target - v) * 100) / 100;
-      if (order <= 0) return;
-      (bySupplier[p.supplier] = bySupplier[p.supplier] || []).push({ name: p.name, unit: p.unit, station: STATION_NAMES[st], have: v, target: p.target, order });
-    });
-  });
-  const suppliers = Object.keys(bySupplier).sort((a, b) => a.localeCompare(b, 'he')).map(name => ({ name, items: bySupplier[name].sort((a, b) => a.name.localeCompare(b.name, 'he')) }));
-  return { suppliers, uncounted, asOf };
-}
-
-/** הספירה האחרונה של כל פס: היום, ואם אין אז אתמול (ספירה של אתמול עדיין מייצגת את המלאי עד שנספר מחדש). */
-function latestCounts() {
-  const tz = 'Asia/Jerusalem', now = Date.now();
-  const days = [0, 1].map(i => Utilities.formatDate(new Date(now - i * 86400000), tz, 'yyyy-MM-dd'));
-  const data = days.map(d => fbGet('stock/' + d) || {});
-  const out = {};
-  Object.keys(STATION_NAMES).forEach(st => {
-    for (let i = 0; i < days.length && !out[st]; i++) {
-      const c = latestOf(data[i][st]);
-      if (c) out[st] = Object.assign(c, { date: days[i] });
-    }
-  });
-  return out;
-}
-
-/** doGet?a=orders&d=<מזהה>: הזמנות ספקים מחושבות מהמלאי, למכשיר מאושר בלבד (הווידג'ט של אנדרואיד). */
-function handleOrders(id) {
-  const r = approvedDevice(id);
-  if (!r.dev) return json(r.st);
-  try {
-    const o = buildOrders(stockDefsFromSheets(), latestCounts());
-    r.st.suppliers = o.suppliers; r.st.uncounted = o.uncounted.slice(0, 50); r.st.asOf = o.asOf;
-  } catch (err) {
-    r.st.suppliers = []; r.st.uncounted = []; r.st.asOf = 0; r.st.error = 'read_failed';
-  }
-  return json(r.st);
 }
 
 function latestOf(counts) {

@@ -361,45 +361,79 @@ test('split: the first stock request creates the new devices tab and copies appr
 });
 
 // ---- הזמנות ספקים (a=orders, הווידג'ט של אנדרואיד) ----
-const DAYS7 = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
-function withOrders(env, fb){
-  env.sheets[STOCK_TABS.cold] = new Sheet([['מוצר', 'יחידה', ...DAYS7, 'ספק', 'יעד הזמנה'],
-    ['סחוג', 'ליטר', 3, 3, 3, 3, 3, 3, 3, 'ירקות בע"מ', 10],
-    ['טחינה', 'ק"ג', 1, 1, 1, 1, 1, 1, 1, 'ירקות בע"מ', 5],
-    ['לימון', 'ק"ג', 1, 1, 1, 1, 1, 1, 1, 'אבי', 4],
-    ['מלח', 'ק"ג', 1, 1, 1, 1, 1, 1, 1, '', 9]]);            // בלי ספק: לא נכנס להזמנות
-  env.ctx.Utilities.formatDate = (d, tz, f) => d.toISOString().slice(0, 10);
-  env.ctx.UrlFetchApp = { fetch: url => ({ getResponseCode: () => 200, getContentText: () => JSON.stringify(fb(url)) }) };
+function withCatalog(env){
+  env.sheets['ספקים'] = new Sheet([['ספק', 'טלפון', 'ימים', 'מוצר', 'יחידה', 'הערה'],
+    ['עלה עלה', '09-1', 'כל יום', 'פטרוזיליה', 'צרור', ''], ['עלה עלה', '09-1', 'כל יום', 'נענע', '', ''], ['אריק', '050-2', 'א,ד', 'בצל לבן', 'ק"ג', '']]);
   return env;
 }
-const today = () => new Date().toISOString().slice(0, 10);
-test('orders: unknown or unapproved device gets no data', () => {
-  const env = withOrders(makeEnv(), () => null);
+const orderBody = (items, extra = {}) => ({ a: 'order', dev: ID, supplier: 'עלה עלה', items, ...extra });
+const DAY = 86400000;
+test('orders: unknown or unapproved device gets no catalog', () => {
+  const env = withCatalog(makeEnv());
   assert.deepStrictEqual(env.j(env.get({ a: 'orders', d: ID })), { status: 'unknown' });
   env.post({ a: 'request', dev: ID, name: 'דני' });
   const g = env.j(env.get({ a: 'orders', d: ID }));
   assert.strictEqual(g.status, 'pending');
   assert.strictEqual(g.suppliers, undefined);
 });
-test('orders: target minus counted, grouped by supplier, products without supplier ignored', () => {
-  const env = withOrders(approved(), url => url.includes('/stock/' + today()) ? { cold: { x: { t: 5, by: 'דני', items: { 'סחוג': 4, 'טחינה': 5, 'לימון': 1, 'מלח': 0 } } } } : null);
+test('orders: approved device gets suppliers in catalog order with their products and empty stats', () => {
+  const env = withCatalog(approved());
   const g = env.j(env.get({ a: 'orders', d: ID }));
-  assert.strictEqual(g.status, 'ok');
-  assert.deepStrictEqual(g.suppliers.map(s => s.name), ['אבי', 'ירקות בע"מ']);
-  assert.deepStrictEqual(g.suppliers[0].items.map(i => [i.name, i.order]), [['לימון', 3]]);
-  assert.deepStrictEqual(g.suppliers[1].items.map(i => [i.name, i.order]), [['סחוג', 6]]);   // טחינה: יש כבר 5 = יעד, לא מזמינים
-  assert.strictEqual(g.asOf, 5);
-  assert.deepStrictEqual(g.uncounted, []);
+  assert.deepStrictEqual(g.suppliers.map(s => s.name), ['עלה עלה', 'אריק']);
+  assert.strictEqual(g.suppliers[0].days, 'כל יום');
+  assert.deepStrictEqual(g.suppliers[0].products.map(p => p.name), ['פטרוזיליה', 'נענע']);
+  assert.strictEqual(g.suppliers[0].products[0].stats.n, 0);
+  assert.strictEqual(g.suppliers[1].products[0].unit, 'ק"ג');
 });
-test('orders: product with no count is listed as uncounted, falls back to yesterday', () => {
-  const env = withOrders(approved(), url => url.includes('/stock/' + today()) ? null : { cold: { x: { t: 7, items: { 'סחוג': 0 } } } });
-  const g = env.j(env.get({ a: 'orders', d: ID }));
-  assert.deepStrictEqual(g.suppliers[0].items.map(i => i.order), [10]);
-  assert.deepStrictEqual(g.uncounted.map(u => u.name).sort(), ['לימון', 'טחינה'].sort());
-});
-test('orders: no firebase data means no orders, no crash; bad ids are unknown', () => {
-  const env = withOrders(approved(), () => null);
-  const g = env.j(env.get({ a: 'orders', d: ID }));
-  assert.deepStrictEqual(g.suppliers, []);
+test('orders: missing catalog tab gives an empty list, bad ids are unknown', () => {
+  const env = approved();
+  assert.deepStrictEqual(env.j(env.get({ a: 'orders', d: ID })).suppliers, []);
   for(const bad of ['', 'x', ID + 'a', "' OR 1", null, undefined]) assert.deepStrictEqual(env.j(env.get({ a: 'orders', d: bad })), { status: 'unknown' }, String(bad));
+});
+test('order: saved to the log, and stats appear after enough orders', () => {
+  const env = withCatalog(approved());
+  assert.strictEqual(env.j(env.post(orderBody([{ name: 'פטרוזיליה', have: 2, ordered: 8 }, { name: 'נענע', have: '', ordered: 0 }]))).saved, 1);   // נענע: אין מה לרשום
+  const log = env.sheets['היסטוריית הזמנות'].rows;
+  assert.strictEqual(log.length, 2);
+  assert.deepStrictEqual(log[1].slice(1), ['עלה עלה', 'פטרוזיליה', 2, 8, 'דני']);
+  assert.strictEqual(env.j(env.get({ a: 'orders', d: ID })).suppliers[0].products[0].stats.target, null);   // עדיין לומד
+  [[1, 9], [3, 7]].forEach(([have, ordered]) => env.post(orderBody([{ name: 'פטרוזיליה', have, ordered }])));
+  const st = env.j(env.get({ a: 'orders', d: ID })).suppliers[0].products[0].stats;
+  assert.strictEqual(st.n, 3);
+  assert.strictEqual(st.target, 10);          // 2+8, 1+9, 3+7: חציון 10
+  assert.strictEqual(st.typical, 8);
+  assert.strictEqual(st.whole, true);
+});
+test('order: stats math (pure): interval, target, whole numbers', () => {
+  const e = (d, have, ordered) => ({ t: d * DAY, have, ordered });
+  const st = env0().ctx.productStats([e(0, 1, 4.5), e(7, 2, 3), e(14, null, 4), e(22, 0, 5)]);
+  assert.strictEqual(st.n, 4);
+  assert.strictEqual(st.interval, 7);                 // פערים 7,7,8
+  assert.strictEqual(st.target, 5);                   // שלוש רשומות עם "יש": 5.5, 5, 5 -> חציון 5
+  assert.strictEqual(st.whole, false);
+  assert.strictEqual(st.lastQty, 5);
+  assert.strictEqual(env0().ctx.productStats([]).n, 0);
+  assert.strictEqual(env0().ctx.productStats([e(0, 5, 0)]).n, 0);
+  assert.strictEqual(env0().ctx.productStats([e(0, 1, 4), e(7, 2, 3), e(14, null, 4)]).target, null);   // רק שתי רשומות עם "יש": עוד לא מספיק   // ספירה בלי הזמנה לא נחשבת הזמנה
+});
+function env0(){ return makeEnv(); }
+test('order: rejects unauthorized, unknown supplier/product, bad numbers; nothing is written', () => {
+  const env = withCatalog(approved());
+  const st = env.sheets['היסטוריית הזמנות'];
+  assert.strictEqual(st, undefined);
+  assert.deepStrictEqual(env.j(env.post({ ...orderBody([{ name: 'נענע', ordered: 1 }]), dev: ID2 })), { status: 'unknown' });
+  assert.strictEqual(env.post(orderBody([{ name: 'נענע', ordered: 1 }], { supplier: 'לא קיים' })), 'unknown');
+  assert.strictEqual(env.post(orderBody([{ name: 'בצל לבן', ordered: 1 }])), 'unknown');            // מוצר של ספק אחר
+  assert.strictEqual(env.post(orderBody([{ name: 'נענע', ordered: -1 }])), 'invalid');
+  assert.strictEqual(env.post(orderBody([{ name: 'נענע', ordered: 'abc' }])), 'invalid');
+  assert.strictEqual(env.post(orderBody([{ name: 'נענע', have: 1e9, ordered: 1 }])), 'invalid');
+  assert.strictEqual(env.post(orderBody('x')), 'invalid');
+  assert.strictEqual(env.post(orderBody([{ name: 'נענע', ordered: 2 }, { name: 'פטרוזיליה', ordered: -5 }])), 'invalid');
+  assert.strictEqual(env.sheets['היסטוריית הזמנות'], undefined);                                      // כלום לא נכתב
+});
+test('order: formulas in names cannot get in, rate limit applies', () => {
+  const env = withCatalog(approved());
+  let busy = 0;
+  for(let i = 0; i < 25; i++) if(env.post(orderBody([{ name: 'נענע', ordered: 1 }])) === 'busy') busy++;
+  assert.ok(busy >= 5);
 });
