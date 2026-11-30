@@ -6,42 +6,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogicTest {
-    @Test fun csvQuotesCommasNewlinesAndEscapedQuotes() {
-        val t = Csv.parse("לקוח,הערה\r\n\"כהן, דני\",\"שורה1\nשורה2\"\n\"אמר \"\"שלום\"\"\",x\n")
-        assertEquals(listOf("לקוח", "הערה"), t.headers)
-        assertEquals(listOf("כהן, דני", "שורה1\nשורה2"), t.rows[0])
-        assertEquals("אמר \"שלום\"", t.rows[1][0])
+    private val json = """{"status":"ok","name":"דני","code":"AB12","asOf":1700000000000,"uncounted":[{"name":"x"}],
+      "suppliers":[{"name":"אבי","items":[{"name":"לימון","unit":"ק\"ג","have":1,"target":4,"order":3}]},
+                   {"name":"ירקות","items":[{"name":"סחוג","unit":"ליטר","have":4,"target":10,"order":6.5}]}]}"""
+
+    @Test fun parsesSuppliersAndItems() {
+        val r = OrdersApi.parse(json)
+        assertEquals("ok", r.status)
+        assertEquals(listOf("אבי", "ירקות"), r.suppliers!!.map { it.name })
+        assertEquals(6.5, r.suppliers!![1].items[0].order, 0.0)
+        assertEquals(1, r.uncounted)
+        assertEquals(1700000000000, r.asOf)
     }
 
-    @Test fun csvSkipsBlankRowsAndHandlesEmpty() {
-        assertEquals(Table.EMPTY, Csv.parse(""))
-        val t = Csv.parse("a,b\n,\n1,2")
-        assertEquals(1, t.rows.size)
-        assertEquals(listOf("1", "2"), t.rows[0])
+    @Test fun linesGroupBySupplierAndFormatQuantities() {
+        val lines = WidgetModel.linesFrom(OrdersApi.parse(json).suppliers!!)
+        assertEquals(
+            listOf(Line.Supplier("אבי"), Line.Item("לימון: 3 ק\"ג"), Line.Supplier("ירקות"), Line.Item("סחוג: 6.5 ליטר")),
+            lines,
+        )
     }
 
-    @Test fun rowsUseFirstColumnAsTitleAndSkipEmptyDetails() {
-        val (rows, total) = WidgetModel.rowsFrom(Csv.parse("לקוח,מנות,שעה\nכהן,4,19:30\nלוי,,20:00"))
-        assertEquals(2, total)
-        assertEquals(OrderRow("כהן", "מנות: 4 · שעה: 19:30"), rows[0])
-        assertEquals(OrderRow("לוי", "שעה: 20:00"), rows[1])
+    @Test fun noSuppliersMeansNoLines() {
+        assertTrue(WidgetModel.linesFrom(OrdersApi.parse("""{"status":"ok","suppliers":[]}""").suppliers!!).isEmpty())
     }
 
-    @Test fun shortRowsDoNotCrash() {
-        val (rows, _) = WidgetModel.rowsFrom(Csv.parse("a,b,c\nx"))
-        assertEquals(OrderRow("x", ""), rows[0])
-    }
-
-    @Test fun emptyTableHasNoRows() {
-        assertEquals(0, WidgetModel.rowsFrom(Table.EMPTY).second)
-    }
-
-    @Test fun parsesServerResponses() {
-        val ok = OrdersApi.parse("""{"status":"ok","name":"דני","code":"AB12","csv":"a,b\n1,2"}""")
-        assertEquals("ok", ok.status); assertEquals("a,b\n1,2", ok.csv); assertNull(ok.error)
-        assertEquals("pending", OrdersApi.parse("""{"status":"pending","name":"דני","code":"AB12"}""").status)
-        assertNull(OrdersApi.parse("""{"status":"unknown"}""").csv)
-        assertEquals("too_big", OrdersApi.parse("""{"status":"ok","csv":"","error":"too_big"}""").error)
+    @Test fun nonOkResponsesHaveNoSuppliers() {
+        assertNull(OrdersApi.parse("""{"status":"pending","name":"דני","code":"AB12"}""").suppliers)
+        assertNull(OrdersApi.parse("""{"status":"unknown"}""").suppliers)
     }
 
     @Test fun nonJsonServerAnswerIsAnError() {

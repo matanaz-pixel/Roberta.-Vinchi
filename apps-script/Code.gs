@@ -44,8 +44,6 @@ const ADMIN_ROLE = 'מנהל';         // כתבו "מנהל" בעמודת "תפ
 const DEV_REQ_GLOBAL = 20;        // בקשות גישה חדשות לכל 10 דקות, לכולם יחד
 const DEV_PENDING_MAX = 100;      // תקרה לבקשות שלא אושרו. מעבר לזה נדחות עד שמנקים את הטאב
 const STOCK_TABS = { cold: 'מלאי-פס קר', hot: 'מלאי-פס חם', tabun: 'מלאי-טאבון' };   // טאב לכל פס (אפליקציית המלאי)
-const ORDERS_SHEET = 'הזמנות';     // הטאב שהווידג'ט של אנדרואיד מציג (a=orders). לקריאה בלבד, ורק למכשיר מאושר
-const ORDERS_MAX_CSV = 100000;    // תקרת גודל לטאב ההזמנות
 const STOCK_MAX_CSV = 300000;     // תקרת גודל לטאב מלאי. מעבר לזה הטאב לא נשלח (חותכים ושולחים CSV שבור זה גרוע יותר)
 const SEEN_EVERY_S = 3600;        // "נראה לאחרונה" מתעדכן לכל היותר פעם בשעה למכשיר
 
@@ -193,20 +191,6 @@ function handleStock(id) {
   return json(r.st);
 }
 
-
-/** doGet?a=orders&d=<מזהה>: טאב "הזמנות" כ-CSV, למכשיר מאושר בלבד (הווידג'ט של אנדרואיד). טאב חסר או גדול מדי = csv ריק ו-error. */
-function handleOrders(id) {
-  const r = approvedDevice(id);
-  if (!r.dev) return json(r.st);
-  try {
-    const csv = sheetCsv(ORDERS_SHEET);
-    if (csv.length > ORDERS_MAX_CSV) { r.st.csv = ''; r.st.error = 'too_big'; }
-    else r.st.csv = csv;
-  } catch (err) {
-    r.st.csv = ''; r.st.error = 'read_failed';
-  }
-  return json(r.st);
-}
 
 /** בדיקת תקינות לגיליון: מוצר בטאב מלאי שעמודת "מתכון" שלו מצביעה על שם שאין בטאב המתכונים. מוצג רק למנהל. */
 function stockLint() {
@@ -392,6 +376,8 @@ const reply = s => ContentService.createTextOutput(s);
 // ============ דוח שבועי במייל ============
 // הפעלה חד-פעמית: בעורך הסקריפט בוחרים את הפונקציה setupWeeklyReport ולוחצים "הפעל". נוצר טריגר שרץ בכל יום ראשון בבוקר.
 // בדיקה ידנית: הפעלת weeklyReport. הדוח נשלח למייל של בעל הגיליון.
+const SUPPLIER_COL = 'ספק';          // עמודה אופציונלית בטאבי המלאי: מאיפה מזמינים את המוצר
+const TARGET_COL = 'יעד הזמנה';      // עמודה אופציונלית: הכמות שרוצים שתהיה במלאי (ביחידת המוצר). הזמנה = יעד פחות מה שנספר
 const FB_URL = 'https://roberta-s-breaks-default-rtdb.europe-west1.firebasedatabase.app';
 const REPORT_DAYS = 7;
 const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
@@ -425,14 +411,64 @@ function stockDefsFromSheets() {
     const rows = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
     const head = rows[0].map(h => String(h).trim());
     const pi = head.indexOf('מוצר'), ui = head.indexOf('יחידה');
+    const si = head.indexOf(SUPPLIER_COL), ti = head.indexOf(TARGET_COL);   // אופציונליים: רק מוצר עם ספק ויעד נכנס להזמנות
     const di = DAY_NAMES.map(d => head.indexOf(d));
     if (pi < 0 || di.some(i => i < 0)) return;
     rows.slice(1).forEach(r => {
       const name = String(r[pi]).trim(); if (!name) return;
-      out[k].push({ name, unit: ui >= 0 ? String(r[ui]).trim() : '', base: di.map(i => { const v = parseFloat(String(r[i]).replace(',', '.')); return isFinite(v) && v > 0 ? v : null; }) });
+      const tv = ti >= 0 ? parseFloat(String(r[ti]).replace(',', '.')) : NaN;
+      out[k].push({ name, unit: ui >= 0 ? String(r[ui]).trim() : '', supplier: si >= 0 ? clean(String(r[si])).trim().slice(0, 40) : '', target: isFinite(tv) && tv > 0 ? tv : null, base: di.map(i => { const v = parseFloat(String(r[i]).replace(',', '.')); return isFinite(v) && v > 0 ? v : null; }) });
     });
   });
   return out;
+}
+
+/** פונקציה טהורה. defs: כמו stockDefsFromSheets. counts: { cold: {t, by, date, items} | null }. מחזיר הזמנות לפי ספק. */
+function buildOrders(defs, counts) {
+  const bySupplier = {}, uncounted = [];
+  let asOf = 0;
+  Object.keys(STATION_NAMES).forEach(st => {
+    const c = counts[st];
+    (defs[st] || []).forEach(p => {
+      if (!p.supplier || p.target === null) return;
+      const v = c && c.items ? c.items[sanitizeKeyGs(p.name)] : undefined;
+      if (typeof v !== 'number' || !isFinite(v) || v < 0) { uncounted.push({ name: p.name, station: STATION_NAMES[st], supplier: p.supplier }); return; }
+      if (c.t > asOf) asOf = c.t;
+      const order = Math.round((p.target - v) * 100) / 100;
+      if (order <= 0) return;
+      (bySupplier[p.supplier] = bySupplier[p.supplier] || []).push({ name: p.name, unit: p.unit, station: STATION_NAMES[st], have: v, target: p.target, order });
+    });
+  });
+  const suppliers = Object.keys(bySupplier).sort((a, b) => a.localeCompare(b, 'he')).map(name => ({ name, items: bySupplier[name].sort((a, b) => a.name.localeCompare(b.name, 'he')) }));
+  return { suppliers, uncounted, asOf };
+}
+
+/** הספירה האחרונה של כל פס: היום, ואם אין אז אתמול (ספירה של אתמול עדיין מייצגת את המלאי עד שנספר מחדש). */
+function latestCounts() {
+  const tz = 'Asia/Jerusalem', now = Date.now();
+  const days = [0, 1].map(i => Utilities.formatDate(new Date(now - i * 86400000), tz, 'yyyy-MM-dd'));
+  const data = days.map(d => fbGet('stock/' + d) || {});
+  const out = {};
+  Object.keys(STATION_NAMES).forEach(st => {
+    for (let i = 0; i < days.length && !out[st]; i++) {
+      const c = latestOf(data[i][st]);
+      if (c) out[st] = Object.assign(c, { date: days[i] });
+    }
+  });
+  return out;
+}
+
+/** doGet?a=orders&d=<מזהה>: הזמנות ספקים מחושבות מהמלאי, למכשיר מאושר בלבד (הווידג'ט של אנדרואיד). */
+function handleOrders(id) {
+  const r = approvedDevice(id);
+  if (!r.dev) return json(r.st);
+  try {
+    const o = buildOrders(stockDefsFromSheets(), latestCounts());
+    r.st.suppliers = o.suppliers; r.st.uncounted = o.uncounted.slice(0, 50); r.st.asOf = o.asOf;
+  } catch (err) {
+    r.st.suppliers = []; r.st.uncounted = []; r.st.asOf = 0; r.st.error = 'read_failed';
+  }
+  return json(r.st);
 }
 
 function latestOf(counts) {

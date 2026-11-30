@@ -3,7 +3,7 @@ package il.co.roberta.widget
 import android.content.Context
 import java.security.SecureRandom
 
-/** מצב האפליקציה, נשמר ב-SharedPreferences: מזהה מכשיר, סטטוס אישור, והעותק האחרון של ההזמנות (כדי שהווידג'ט יציג משהו גם בלי קליטה). */
+/** מצב האפליקציה, נשמר ב-SharedPreferences: מזהה מכשיר, סטטוס אישור, והעותק האחרון של ההזמנות (JSON) (כדי שהווידג'ט יציג משהו גם בלי קליטה). */
 class DeviceStore(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("roberta", Context.MODE_PRIVATE)
 
@@ -26,9 +26,10 @@ class DeviceStore(context: Context) {
         get() = sp.getString(KEY_CODE, "") ?: ""
         set(v) = sp.edit().putString(KEY_CODE, v).apply()
 
-    var csv: String
-        get() = sp.getString(KEY_CSV, "") ?: ""
-        set(v) = sp.edit().putString(KEY_CSV, v).apply()
+    /** התשובה האחרונה של השרת כ-JSON (הזמנות לפי ספק), להצגה בלי קליטה. */
+    var ordersJson: String
+        get() = sp.getString(KEY_ORDERS, "") ?: ""
+        set(v) = sp.edit().putString(KEY_ORDERS, v).apply()
 
     var updatedAt: Long
         get() = sp.getLong(KEY_UPDATED, 0L)
@@ -44,7 +45,7 @@ class DeviceStore(context: Context) {
         const val KEY_NAME = "device_name"
         const val KEY_STATUS = "status"
         const val KEY_CODE = "code"
-        const val KEY_CSV = "csv"
+        const val KEY_ORDERS = "orders_json"
         const val KEY_UPDATED = "updated_at"
         const val KEY_ERROR = "error"
     }

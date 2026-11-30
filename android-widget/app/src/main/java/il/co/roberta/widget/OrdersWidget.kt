@@ -69,7 +69,7 @@ private fun Content(model: WidgetModel) {
 private fun Header(model: WidgetModel) {
     Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "הזמנות" + ((model as? WidgetModel.Orders)?.let { " (${it.total})" } ?: ""),
+            text = "הזמנות ספקים" + ((model as? WidgetModel.Orders)?.takeIf { it.itemCount > 0 }?.let { " (${it.itemCount})" } ?: ""),
             style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp),
             modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>()),
         )
@@ -97,23 +97,25 @@ private fun ColumnScope.OrdersList(m: WidgetModel.Orders) {
             style = TextStyle(color = GlanceTheme.colors.error, fontSize = 11.sp))
         Spacer(GlanceModifier.height(4.dp))
     }
-    if (m.rows.isEmpty()) {
-        Message("אין הזמנות בטאב.", openApp = false)
-        return
-    }
-    LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-        items(m.rows) { r ->
-            Column(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Text(r.title, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp))
-                if (r.details.isNotEmpty()) {
-                    Text(r.details, maxLines = 2, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp))
+    if (m.lines.isEmpty()) {
+        Message(if (m.asOf == 0L) "עוד אין ספירה להיום או לאתמול, או שלא הוגדרו ספק ויעד הזמנה למוצרים." else "אין מה להזמין: הכל ברמת היעד.", openApp = false)
+    } else {
+        LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+            items(m.lines) { l ->
+                when (l) {
+                    is Line.Supplier -> Text(l.name, maxLines = 1,
+                        style = TextStyle(color = GlanceTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                        modifier = GlanceModifier.padding(top = 6.dp))
+                    is Line.Item -> Text(l.text, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp))
                 }
             }
         }
     }
-    if (m.updatedAt > 0 && m.error.isEmpty()) {
-        Text("עודכן ${time(m.updatedAt)}", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp))
-    }
+    val foot = buildList {
+        if (m.asOf > 0) add("לפי ספירה מ-${time(m.asOf)}")
+        if (m.uncounted > 0) add("${m.uncounted} מוצרים לא נספרו")
+    }.joinToString(" · ")
+    if (foot.isNotEmpty()) Text(foot, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp))
 }
 
 private fun time(ms: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms))

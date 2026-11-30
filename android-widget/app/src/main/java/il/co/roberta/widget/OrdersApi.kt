@@ -5,17 +5,24 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** תשובת השרת. status: ok / pending / blocked / unknown. csv קיים רק כש-status=ok. */
-data class OrdersResponse(val status: String, val name: String, val code: String, val csv: String?, val error: String?)
+data class OrderItem(val name: String, val unit: String, val have: Double, val target: Double, val order: Double)
+data class SupplierOrder(val name: String, val items: List<OrderItem>)
+
+/** תשובת השרת. status: ok / pending / blocked / unknown. suppliers קיים רק כש-status=ok. */
+data class OrdersResponse(
+    val status: String, val name: String, val code: String,
+    val suppliers: List<SupplierOrder>?, val uncounted: Int, val asOf: Long, val error: String?,
+)
 
 /** קריאות ל-Apps Script (apps-script/Code.gs). חוסם, לכן נקרא רק מ-Worker או מ-coroutine ב-IO. */
 object OrdersApi {
     private const val TIMEOUT_MS = 20_000
 
-    /** doGet?a=orders&d=<מזהה> */
-    fun fetchOrders(deviceId: String): OrdersResponse {
+    /** doGet?a=orders&d=<מזהה>: הזמנות ספקים מחושבות בשרת מהמלאי */
+    fun fetchOrders(deviceId: String): Pair<OrdersResponse, String> {
         val url = URL("${BuildConfig.EXEC_URL}?a=orders&d=" + URLEncoder.encode(deviceId, "UTF-8"))
-        return parse(open(url).run { requestMethod = "GET"; readBody(this) })
+        val text = open(url).run { requestMethod = "GET"; readBody(this) }
+        return parse(text) to text
     }
 
     /** doPost {a:'request', dev, name}: בקשת גישה למכשיר חדש. השרת מחזיר pending, או את הסטטוס הקיים של המכשיר. */
@@ -52,7 +59,18 @@ object OrdersApi {
             status = o.optString("status", "unknown"),
             name = o.optString("name", ""),
             code = o.optString("code", ""),
-            csv = if (o.has("csv")) o.optString("csv") else null,
+            suppliers = o.optJSONArray("suppliers")?.let { arr ->
+                (0 until arr.length()).map { i ->
+                    val sj = arr.getJSONObject(i)
+                    val items = sj.optJSONArray("items")
+                    SupplierOrder(sj.optString("name"), (0 until (items?.length() ?: 0)).map { j ->
+                        val ij = items!!.getJSONObject(j)
+                        OrderItem(ij.optString("name"), ij.optString("unit"), ij.optDouble("have"), ij.optDouble("target"), ij.optDouble("order"))
+                    })
+                }
+            },
+            uncounted = o.optJSONArray("uncounted")?.length() ?: 0,
+            asOf = o.optLong("asOf", 0L),
             error = if (o.has("error")) o.optString("error") else null,
         )
     }

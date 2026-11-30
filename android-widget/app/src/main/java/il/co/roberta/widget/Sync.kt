@@ -21,14 +21,14 @@ object Sync {
     suspend fun refresh(context: Context): String? = withContext(Dispatchers.IO) {
         val store = DeviceStore(context)
         val error: String? = try {
-            val r = OrdersApi.fetchOrders(store.deviceId)
+            val (r, raw) = OrdersApi.fetchOrders(store.deviceId)
             store.status = r.status
             if (r.code.isNotEmpty()) store.code = r.code
             if (r.name.isNotEmpty()) store.deviceName = r.name
             when {
-                r.status != "ok" -> { store.csv = ""; null }        // pending / blocked / unknown: אין מה להציג
-                r.error != null -> "שגיאה בקריאת הטאב (${r.error})"
-                else -> { store.csv = r.csv ?: ""; store.updatedAt = System.currentTimeMillis(); null }
+                r.status != "ok" -> { store.ordersJson = ""; null }        // pending / blocked / unknown: אין מה להציג
+                r.error != null -> "שגיאה בחישוב ההזמנות (${r.error})"
+                else -> { store.ordersJson = raw; store.updatedAt = System.currentTimeMillis(); null }
             }
         } catch (e: Exception) {
             "אין חיבור לשרת"

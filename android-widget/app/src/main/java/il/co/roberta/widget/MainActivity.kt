@@ -34,7 +34,7 @@ class MainActivity : Activity() {
             setPadding(pad, pad * 2, pad, pad)
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
         }
-        root.addView(TextView(this).apply { text = "הזמנות: ווידג'ט"; textSize = 22f })
+        root.addView(TextView(this).apply { text = "הזמנות ספקים: ווידג'ט"; textSize = 22f })
         statusView = TextView(this).apply { textSize = 16f; setPadding(0, pad / 2, 0, pad / 2) }
         root.addView(statusView)
         nameInput = EditText(this).apply { hint = "השם שלך (כמו שיופיע בגיליון)"; inputType = InputType.TYPE_CLASS_TEXT; setSingleLine() }

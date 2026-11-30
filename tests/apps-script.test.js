@@ -360,25 +360,46 @@ test('split: the first stock request creates the new devices tab and copies appr
   assert.strictEqual(env.sheets['מכשירים'].rows.length, 3);                  // הטאב הישן לא נגע
 });
 
-// ---- הזמנות (a=orders, הווידג'ט של אנדרואיד) ----
-const withOrders = env => { env.sheets['הזמנות'] = new Sheet([['לקוח', 'מנות', 'שעה'], ['כהן', '4', '19:30']]); return env; };
+// ---- הזמנות ספקים (a=orders, הווידג'ט של אנדרואיד) ----
+const DAYS7 = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+function withOrders(env, fb){
+  env.sheets[STOCK_TABS.cold] = new Sheet([['מוצר', 'יחידה', ...DAYS7, 'ספק', 'יעד הזמנה'],
+    ['סחוג', 'ליטר', 3, 3, 3, 3, 3, 3, 3, 'ירקות בע"מ', 10],
+    ['טחינה', 'ק"ג', 1, 1, 1, 1, 1, 1, 1, 'ירקות בע"מ', 5],
+    ['לימון', 'ק"ג', 1, 1, 1, 1, 1, 1, 1, 'אבי', 4],
+    ['מלח', 'ק"ג', 1, 1, 1, 1, 1, 1, 1, '', 9]]);            // בלי ספק: לא נכנס להזמנות
+  env.ctx.Utilities.formatDate = (d, tz, f) => d.toISOString().slice(0, 10);
+  env.ctx.UrlFetchApp = { fetch: url => ({ getResponseCode: () => 200, getContentText: () => JSON.stringify(fb(url)) }) };
+  return env;
+}
+const today = () => new Date().toISOString().slice(0, 10);
 test('orders: unknown or unapproved device gets no data', () => {
-  const env = withOrders(makeEnv());
+  const env = withOrders(makeEnv(), () => null);
   assert.deepStrictEqual(env.j(env.get({ a: 'orders', d: ID })), { status: 'unknown' });
   env.post({ a: 'request', dev: ID, name: 'דני' });
   const g = env.j(env.get({ a: 'orders', d: ID }));
   assert.strictEqual(g.status, 'pending');
-  assert.strictEqual(g.csv, undefined);
+  assert.strictEqual(g.suppliers, undefined);
 });
-test('orders: approved device gets only the orders tab as csv', () => {
-  const env = withOrders(approved());
+test('orders: target minus counted, grouped by supplier, products without supplier ignored', () => {
+  const env = withOrders(approved(), url => url.includes('/stock/' + today()) ? { cold: { x: { t: 5, by: 'דני', items: { 'סחוג': 4, 'טחינה': 5, 'לימון': 1, 'מלח': 0 } } } } : null);
   const g = env.j(env.get({ a: 'orders', d: ID }));
   assert.strictEqual(g.status, 'ok');
-  assert.strictEqual(g.csv, 'לקוח,מנות,שעה\nכהן,4,19:30');
-  assert.ok(!JSON.stringify(g).includes('עגבניות'));
+  assert.deepStrictEqual(g.suppliers.map(s => s.name), ['אבי', 'ירקות בע"מ']);
+  assert.deepStrictEqual(g.suppliers[0].items.map(i => [i.name, i.order]), [['לימון', 3]]);
+  assert.deepStrictEqual(g.suppliers[1].items.map(i => [i.name, i.order]), [['סחוג', 6]]);   // טחינה: יש כבר 5 = יעד, לא מזמינים
+  assert.strictEqual(g.asOf, 5);
+  assert.deepStrictEqual(g.uncounted, []);
 });
-test('orders: missing tab gives empty csv, bad ids are unknown', () => {
-  const env = approved();
-  assert.strictEqual(env.j(env.get({ a: 'orders', d: ID })).csv, '');
+test('orders: product with no count is listed as uncounted, falls back to yesterday', () => {
+  const env = withOrders(approved(), url => url.includes('/stock/' + today()) ? null : { cold: { x: { t: 7, items: { 'סחוג': 0 } } } });
+  const g = env.j(env.get({ a: 'orders', d: ID }));
+  assert.deepStrictEqual(g.suppliers[0].items.map(i => i.order), [10]);
+  assert.deepStrictEqual(g.uncounted.map(u => u.name).sort(), ['לימון', 'טחינה'].sort());
+});
+test('orders: no firebase data means no orders, no crash; bad ids are unknown', () => {
+  const env = withOrders(approved(), () => null);
+  const g = env.j(env.get({ a: 'orders', d: ID }));
+  assert.deepStrictEqual(g.suppliers, []);
   for(const bad of ['', 'x', ID + 'a', "' OR 1", null, undefined]) assert.deepStrictEqual(env.j(env.get({ a: 'orders', d: bad })), { status: 'unknown' }, String(bad));
 });
