@@ -44,6 +44,8 @@ const ADMIN_ROLE = 'מנהל';         // כתבו "מנהל" בעמודת "תפ
 const DEV_REQ_GLOBAL = 20;        // בקשות גישה חדשות לכל 10 דקות, לכולם יחד
 const DEV_PENDING_MAX = 100;      // תקרה לבקשות שלא אושרו. מעבר לזה נדחות עד שמנקים את הטאב
 const STOCK_TABS = { cold: 'מלאי-פס קר', hot: 'מלאי-פס חם', tabun: 'מלאי-טאבון' };   // טאב לכל פס (אפליקציית המלאי)
+const ORDERS_SHEET = 'הזמנות';     // הטאב שהווידג'ט של אנדרואיד מציג (a=orders). לקריאה בלבד, ורק למכשיר מאושר
+const ORDERS_MAX_CSV = 100000;    // תקרת גודל לטאב ההזמנות
 const STOCK_MAX_CSV = 300000;     // תקרת גודל לטאב מלאי. מעבר לזה הטאב לא נשלח (חותכים ושולחים CSV שבור זה גרוע יותר)
 const SEEN_EVERY_S = 3600;        // "נראה לאחרונה" מתעדכן לכל היותר פעם בשעה למכשיר
 
@@ -52,6 +54,7 @@ function doGet(e) {
     const p = (e && e.parameter) || {};
     if (p.a === 'recipes' || p.a === 'data') return handleData();
     if (p.a === 'stock') return handleStock(p.d);
+    if (p.a === 'orders') return handleOrders(p.d);
   } catch (err) {
     return reply('error');
   }
@@ -190,6 +193,20 @@ function handleStock(id) {
   return json(r.st);
 }
 
+
+/** doGet?a=orders&d=<מזהה>: טאב "הזמנות" כ-CSV, למכשיר מאושר בלבד (הווידג'ט של אנדרואיד). טאב חסר או גדול מדי = csv ריק ו-error. */
+function handleOrders(id) {
+  const r = approvedDevice(id);
+  if (!r.dev) return json(r.st);
+  try {
+    const csv = sheetCsv(ORDERS_SHEET);
+    if (csv.length > ORDERS_MAX_CSV) { r.st.csv = ''; r.st.error = 'too_big'; }
+    else r.st.csv = csv;
+  } catch (err) {
+    r.st.csv = ''; r.st.error = 'read_failed';
+  }
+  return json(r.st);
+}
 
 /** בדיקת תקינות לגיליון: מוצר בטאב מלאי שעמודת "מתכון" שלו מצביעה על שם שאין בטאב המתכונים. מוצג רק למנהל. */
 function stockLint() {

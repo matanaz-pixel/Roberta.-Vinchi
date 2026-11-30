@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">רוברטה: הזמנות</string>
+    <string name="widget_description">ההזמנות מהגיליון, על מסך הבית</string>
+    <string name="loading">טוען הזמנות…</string>
+</resources>

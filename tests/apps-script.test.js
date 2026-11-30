@@ -359,3 +359,26 @@ test('split: the first stock request creates the new devices tab and copies appr
   assert.strictEqual(env.j(env.get({ a: 'stock', d: ID2 })).status, 'pending');
   assert.strictEqual(env.sheets['מכשירים'].rows.length, 3);                  // הטאב הישן לא נגע
 });
+
+// ---- הזמנות (a=orders, הווידג'ט של אנדרואיד) ----
+const withOrders = env => { env.sheets['הזמנות'] = new Sheet([['לקוח', 'מנות', 'שעה'], ['כהן', '4', '19:30']]); return env; };
+test('orders: unknown or unapproved device gets no data', () => {
+  const env = withOrders(makeEnv());
+  assert.deepStrictEqual(env.j(env.get({ a: 'orders', d: ID })), { status: 'unknown' });
+  env.post({ a: 'request', dev: ID, name: 'דני' });
+  const g = env.j(env.get({ a: 'orders', d: ID }));
+  assert.strictEqual(g.status, 'pending');
+  assert.strictEqual(g.csv, undefined);
+});
+test('orders: approved device gets only the orders tab as csv', () => {
+  const env = withOrders(approved());
+  const g = env.j(env.get({ a: 'orders', d: ID }));
+  assert.strictEqual(g.status, 'ok');
+  assert.strictEqual(g.csv, 'לקוח,מנות,שעה\nכהן,4,19:30');
+  assert.ok(!JSON.stringify(g).includes('עגבניות'));
+});
+test('orders: missing tab gives empty csv, bad ids are unknown', () => {
+  const env = approved();
+  assert.strictEqual(env.j(env.get({ a: 'orders', d: ID })).csv, '');
+  for(const bad of ['', 'x', ID + 'a', "' OR 1", null, undefined]) assert.deepStrictEqual(env.j(env.get({ a: 'orders', d: bad })), { status: 'unknown' }, String(bad));
+});

@@ -7,6 +7,7 @@
 - `apps-script/Code.gs`: הקוד שרץ בגיליון. אישור מכשירים, בקשות תיקון והגשת הנתונים.
 - `index.html`, `bank.html`, `history.html`, `chef.html`, `firebase-init.js`, `sw.js`, `manifest.json`: אפליקציית ההפסקות (Firebase).
 - `database.rules.json`: כללי Firebase להדבקה בקונסולה (לבדוק קודם ב-Rules Playground).
+- `android-widget/`: ווידג'ט אנדרואיד (Kotlin + Glance) שמציג את טאב `הזמנות`. ראו `android-widget/README.md`.
 - `tests/`: בדיקות. `npm run check`.
 
 ## פריסה
