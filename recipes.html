@@ -896,7 +896,29 @@ window.addEventListener('load', maybeAutoIosGuide);
 
 // ---- תחתית: מקור הנתונים, מסך ער והתקנה ----
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; maybeAutoAndroidGuide(); refreshFooter(); });
+window.addEventListener('appinstalled', () => { installEvt = null; const d = document.querySelector('dialog.ios'); if(d) d.close(); });
+function openAndroidGuide(){
+  if(!installEvt || document.querySelector('dialog.ios')) return;
+  const dlg = document.createElement('dialog'); dlg.className = 'ios';
+  const box = el('div', 'ios-in');
+  box.append(el('h2', '', 'מתקינים את הספר'), el('div', 'lead', 'הספר יופיע במסך הבית ויפתח כמו אפליקציה, בלי לחפש בדפדפן.'));
+  const row = el('div', 'fix-actions');
+  const go = el('button', 'send', 'התקנה'); go.type = 'button';
+  go.onclick = async () => { const ev = installEvt; installEvt = null; dlg.close(); try{ await ev.prompt(); }catch(e){} };
+  const no = el('button', 'cancel', 'לא עכשיו'); no.type = 'button'; no.onclick = () => dlg.close();
+  row.append(go, no); box.append(row); dlg.append(box);
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('click', e => { if(e.target === dlg) dlg.close(); });
+  document.body.append(dlg);
+  try{ dlg.showModal(); }catch(e){ dlg.setAttribute('open', ''); }
+  try{ localStorage.setItem('androidGuideSeen', '1'); }catch(e){}
+}
+function maybeAutoAndroidGuide(){
+  if(IS_IOS || IS_STANDALONE()) return;
+  let seen = false; try{ seen = localStorage.getItem('androidGuideSeen') === '1'; }catch(e){}
+  if(!seen) setTimeout(openAndroidGuide, 1500);
+}
 function refreshFooter(){
   const f = document.getElementById('foot'); if(!f) return;
   const src = { sheet: 'גיליון', device: 'עותק שמור במכשיר', repo: 'גרסה שמורה' }[dataInfo.source] || '';
