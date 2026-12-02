@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>התקנת ספר המתכונים באייפון</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;700&family=Varela+Round&display=swap">
+<style>
+  @page{ size:A4; margin:0 }
+  *{ box-sizing:border-box }
+  html,body{ margin:0; background:#fff; color:#111; font-family:'Assistant',sans-serif; -webkit-text-stroke:.3px currentColor }
+  .page{ width:210mm; min-height:297mm; margin:0 auto; padding:8mm; }
+  .title{ background:#555; color:#fff; font-family:'Varela Round','Assistant',sans-serif; -webkit-text-stroke:0; font-size:22pt; text-align:center; padding:3mm 6mm; border-radius:999px }
+  .flag{ display:flex; margin:2.4mm auto 5mm; width:60%; height:2.2mm; border-radius:999px; overflow:hidden }
+  .flag i{ flex:1 } .flag i:nth-child(odd){ background:#444 } .flag i:nth-child(2){ background:#ccc }
+  .card{ border:.5mm solid #666; border-radius:4.5mm; padding:4mm 5mm; margin-bottom:5mm; break-inside:avoid }
+  .pill{ display:inline-block; background:#e6e6e6; border:.35mm solid #666; border-radius:999px; padding:1mm 5mm; font-family:'Varela Round','Assistant',sans-serif; -webkit-text-stroke:0; font-size:15pt }
+  h2{ margin:0 0 3mm; text-align:center }
+  .qr{ display:flex; align-items:center; gap:8mm }
+  .qr .code{ flex:0 0 58mm; width:58mm; height:58mm; border:.5mm solid #666; border-radius:4mm; padding:3mm; background:#fff }
+  .qr .code svg{ width:100%; height:100% }
+  .qr p{ margin:0 0 2mm; font-size:15pt; line-height:1.45 }
+  .url{ direction:ltr; unicode-bidi:isolate; font-size:10pt; word-break:break-all; color:#444; text-align:right }
+  .step{ display:flex; align-items:center; gap:5mm; padding:3.2mm 0; border-bottom:.25mm solid #666 }
+  .step:last-child{ border-bottom:0 }
+  .num{ flex:0 0 11mm; height:11mm; border-radius:50%; background:#555; color:#fff; display:flex; align-items:center; justify-content:center; font-size:15pt; font-weight:700; -webkit-text-stroke:0 }
+  .step p{ margin:0; flex:1; font-size:15pt; line-height:1.4 }
+  .step svg{ flex:0 0 17mm; width:17mm; height:17mm; color:#111 }
+  .note{ border:.3mm solid #aaa; border-radius:2.2mm; background:#f0f0f0; padding:2mm 3.5mm; font-size:12pt; margin-top:3mm }
+  .btns{ text-align:center; margin:4mm 0 }
+  .btns button{ font:inherit; font-size:14pt; padding:3mm 8mm; border-radius:999px; border:.4mm solid #555; background:#555; color:#fff; cursor:pointer }
+  @media print{ .btns{ display:none } .page{ min-height:0 } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="title">רוברטה וינצ'י · ספר המתכונים באייפון</div>
+  <div class="flag"><i></i><i></i><i></i></div>
+
+  <div class="card">
+    <h2><span class="pill">שלב 0 · פותחים את הספר</span></h2>
+    <div class="qr">
+      <div class="code" id="qr" role="img" aria-label="קוד QR לספר המתכונים"></div>
+      <div>
+        <p>מכוונים את מצלמת האייפון אל הקוד ולוחצים על הקישור שמופיע.</p>
+        <p><b>חשוב:</b> הקישור חייב להיפתח ב-Safari (לא מתוך וואטסאפ).</p>
+        <div class="url" id="url"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="pill">3 שלבים להתקנה</span></h2>
+    <div class="step"><span class="num">1</span><p>לוחצים על כפתור השיתוף בתחתית המסך (ריבוע עם חץ למעלה).</p>
+      <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 17H11a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V19a2 2 0 0 0-2-2h-2"/><path d="M20 24V6"/><path d="M14.5 11.5 20 6l5.5 5.5"/></svg></div>
+    <div class="step"><span class="num">2</span><p>גוללים למטה ובוחרים <b>"הוסף למסך הבית"</b>.</p>
+      <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="7" y="7" width="26" height="26" rx="6"/><path d="M20 13v14M13 20h14"/></svg></div>
+    <div class="step"><span class="num">3</span><p>לוחצים <b>"הוסף"</b> בפינה. הספר מופיע במסך הבית ונפתח כמו אפליקציה.</p>
+      <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="20" r="13"/><path d="M13.5 20.5 18 25l8.5-9.5"/></svg></div>
+    <div class="note">אין "הוסף למסך הבית"? גוללים לסוף הרשימה ולוחצים "ערוך פעולות". נדרש אייפון עם iOS 16.4 ומעלה.</div>
+  </div>
+
+  <div class="btns"><button type="button" onclick="print()">🖨 הדפסה</button></div>
+</div>
+<script src="qrcode-lib.js"></script>
+<script>
+  // הקישור לספר נגזר מכתובת הדף הזה, כך שהקוד תמיד מצביע על האתר האמיתי
+  const target = new URL('recipes.html', location.href).href;
+  document.getElementById('url').textContent = target;
+  const q = qrcode(0, 'M'); q.addData(target); q.make();
+  document.getElementById('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+</script>
+</body>
+</html>

@@ -64,6 +64,18 @@
   .scale-hint.bad{ color:var(--accent); font-weight:500; }
   .scale-hint{ font-size:13px; color:var(--text-dim); margin-top:6px; }
   .fix-btn{ margin-top:10px; background:none; border:none; padding:12px 0; min-height:44px; color:var(--text-dim); font:inherit; font-size:13px; text-decoration:underline; cursor:pointer; }
+  dialog.ios{ border:none; border-radius:18px; padding:0; width:min(440px, calc(100vw - 32px)); max-height:calc(100dvh - 24px); overflow:auto; background:var(--cream); color:var(--text); box-shadow:0 20px 60px rgba(0,0,0,.25); }
+  dialog.ios::backdrop{ background:rgba(0,0,0,.45); }
+  .ios-in{ padding:20px; display:flex; flex-direction:column; gap:12px; }
+  .ios-in h2{ margin:0; font-size:19px; font-weight:500; color:var(--green); }
+  .ios-in .lead{ font-size:14px; color:var(--text-dim); margin-top:-6px; }
+  .ios-warn{ background:#fde8e3; color:#a3300f; border-radius:12px; padding:10px 12px; font-size:14px; line-height:1.5; }
+  .ios-step{ display:flex; gap:12px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; }
+  .ios-num{ flex:0 0 28px; height:28px; border-radius:50%; background:var(--green); color:#fff; display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:600; }
+  .ios-step p{ margin:0; font-size:15px; line-height:1.45; flex:1; }
+  .ios-step svg{ flex:0 0 40px; width:40px; height:40px; color:var(--green); }
+  .ios-in button.ios-ok{ align-self:flex-start; background:var(--green); color:#fff; border:none; border-radius:999px; padding:12px 26px; min-height:48px; font:inherit; font-size:15px; cursor:pointer; }
+  .ios-arrow{ text-align:center; font-size:13px; color:var(--text-dim); }
   dialog.fix{ border:none; border-radius:18px; padding:0; width:min(520px, calc(100vw - 32px)); max-height:calc(100dvh - 24px); overflow:auto; background:var(--cream); color:var(--text); box-shadow:0 20px 60px rgba(0,0,0,.25); }
   dialog.fix::backdrop{ background:rgba(2,51,5,.45); }
   .fix-form{ padding:20px; display:flex; flex-direction:column; gap:12px; }
@@ -839,6 +851,49 @@ async function updateWake(){
 }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible'){ updateWake(); renderTimers(); ensureTick(); } });
 
+
+// ---- התקנה באייפון: מדריך חזותי ----
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_STANDALONE = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+// דפדפן פנימי (וואטסאפ, אינסטגרם...) לא מכיל "Safari/" ואי אפשר להתקין ממנו
+const IOS_INAPP = IS_IOS && !/Safari\//.test(navigator.userAgent);
+const SVG_SHARE = '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 17H11a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V19a2 2 0 0 0-2-2h-2"/><path d="M20 24V6"/><path d="M14.5 11.5 20 6l5.5 5.5"/></svg>';
+const SVG_ADD = '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="7" y="7" width="26" height="26" rx="6"/><path d="M20 13v14M13 20h14"/></svg>';
+const SVG_OK = '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="20" cy="20" r="13"/><path d="M13.5 20.5 18 25l8.5-9.5"/></svg>';
+function openIosGuide(){
+  if(document.querySelector('dialog.ios')) return;
+  const dlg = document.createElement('dialog'); dlg.className = 'ios';
+  const box = el('div', 'ios-in');
+  box.append(el('h2', '', 'מתקינים את הספר באייפון'), el('div', 'lead', 'פעם אחת, ואז הוא נפתח מהמסך הבית כמו אפליקציה.'));
+  if(IOS_INAPP) box.append(el('div', 'ios-warn', 'אתם בתוך דפדפן פנימי (למשל וואטסאפ), ושם אי אפשר להתקין. לחצו על ⋯ או על סמל המצפן ובחרו "פתח בספארי", ואז חזרו לכאן.'));
+  const steps = [
+    [SVG_SHARE, 'לוחצים על כפתור השיתוף בתחתית המסך (ריבוע עם חץ למעלה).'],
+    [SVG_ADD, 'גוללים למטה ובוחרים "הוסף למסך הבית".'],
+    [SVG_OK, 'לוחצים "הוסף" בפינה. הספר מופיע במסך הבית.']
+  ];
+  steps.forEach((st, i) => {
+    const r = el('div', 'ios-step'); r.append(el('span', 'ios-num', String(i + 1)));
+    const p = el('p', '', st[1]); r.append(p);
+    const ic = document.createElement('span'); ic.innerHTML = st[0]; r.append(ic.firstChild);
+    box.append(r);
+  });
+  box.append(el('div', 'ios-arrow', 'אם אין "הוסף למסך הבית" ברשימה, גוללים לסוף הרשימה ולוחצים "ערוך פעולות".'));
+  const ok = el('button', 'ios-ok', 'הבנתי'); ok.type = 'button';
+  ok.onclick = () => dlg.close();
+  box.append(ok); dlg.append(box);
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('click', e => { if(e.target === dlg) dlg.close(); });
+  document.body.append(dlg);
+  try{ dlg.showModal(); }catch(e){ dlg.setAttribute('open', ''); }
+  try{ localStorage.setItem('iosGuideSeen', '1'); }catch(e){}
+}
+function maybeAutoIosGuide(){
+  if(!IS_IOS || IS_STANDALONE()) return;
+  let seen = false; try{ seen = localStorage.getItem('iosGuideSeen') === '1'; }catch(e){}
+  if(!seen) setTimeout(openIosGuide, 1500);
+}
+window.addEventListener('load', maybeAutoIosGuide);
+
 // ---- תחתית: מקור הנתונים, מסך ער והתקנה ----
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
@@ -857,10 +912,11 @@ function refreshFooter(){
     const c = el('button', 'foot-btn', '✎ בקשת תיקון'); c.type = 'button'; c.onclick = () => openFix(null);
     row.append(c);
   }
-  if(!window.matchMedia('(display-mode: standalone)').matches){
+  if(!IS_STANDALONE()){
     const a = el('button', 'foot-btn', '📲 הוסף למסך הבית'); a.type = 'button';
     a.onclick = async () => {
       if(installEvt){ installEvt.prompt(); installEvt = null; return; }
+      if(IS_IOS){ openIosGuide(); return; }
       const m = f.querySelector('.foot-help') || f.appendChild(el('div', 'foot-help'));
       m.textContent = 'באייפון: כפתור השיתוף ← "הוסף למסך הבית". באנדרואיד: תפריט ⋮ ← "הוספה למסך הבית".';
     };
