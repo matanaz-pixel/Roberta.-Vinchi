@@ -8,20 +8,20 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;700&family=Varela+Round&display=swap">
 <style>
-  @page{ size:A4; margin:0 }
+  @page{ size:65mm 120mm; margin:0 }
   *{ box-sizing:border-box }
   html,body{ margin:0; background:#fff; color:#111; font-family:'Assistant',sans-serif; -webkit-text-stroke:.3px currentColor }
-  /* כרטיס בגודל טלפון (75x150 מ"מ) בגודל אמיתי, לגזירה; על A4 הוא בפינה הימנית העליונה */
-  .sheet{ width:210mm; min-height:297mm; padding:10mm }
-  .phone{ width:75mm; height:150mm; border:.4mm dashed #888; border-radius:7mm; padding:6mm 5mm; display:flex; flex-direction:column; align-items:center; justify-content:space-between; text-align:center }
-  .brand{ margin:0 } .logo{ width:60mm; height:auto }
-  .title{ background:#555; color:#fff; font-family:'Varela Round','Assistant',sans-serif; -webkit-text-stroke:0; font-size:12pt; padding:1.6mm 4mm; border-radius:999px }
-  .code{ width:52mm; height:52mm; border:.4mm solid #666; border-radius:3mm; padding:2.2mm; background:#fff }
+  /* כרטיס קטן 65x120 מ"מ; הדף המודפס הוא בדיוק בגודל הכרטיס */
+  .sheet{ width:65mm; margin:0 auto; padding:0 }
+  .phone{ width:65mm; height:120mm; border:.4mm solid #888; border-radius:6mm; padding:5mm 4mm; display:flex; flex-direction:column; align-items:center; justify-content:space-between; text-align:center }
+  .brand{ margin:0 } .logo{ width:50mm; height:auto }
+  .title{ background:#555; color:#fff; font-family:'Varela Round','Assistant',sans-serif; -webkit-text-stroke:0; font-size:10pt; padding:1.2mm 3.5mm; border-radius:999px }
+  .code{ width:44mm; height:44mm; border:.4mm solid #666; border-radius:3mm; padding:2.2mm; background:#fff }
   .code svg{ width:100%; height:100% }
-  p{ margin:0; font-size:11pt; line-height:1.35 }
-  .url{ direction:ltr; unicode-bidi:isolate; font-size:6.5pt; word-break:break-all; color:#444 }
+  p{ margin:0; font-size:9pt; line-height:1.35 }
+  .url{ direction:ltr; unicode-bidi:isolate; font-size:5.5pt; word-break:break-all; color:#444 }
   .btns{ margin:6mm 0 0 } .btns button{ font:inherit; font-size:12pt; padding:2mm 6mm; border-radius:999px; border:.4mm solid #555; background:#555; color:#fff; cursor:pointer }
-  @media print{ .btns{ display:none } .sheet{ min-height:0 } }
+  @media print{ .btns{ display:none } html,body{ width:65mm; height:120mm; overflow:hidden } }
 </style>
 </head>
 <body>
