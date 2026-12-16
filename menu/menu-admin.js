@@ -120,6 +120,9 @@
     f('gluten').value = it.gluten; f('lactose').value = it.lactose;
     f('glutenNote').value = it.glutenNote || ''; f('lactoseNote').value = it.lactoseNote || '';
     f('vegan').checked = !!it.vegan; f('visible').checked = it.visible !== false;
+    const nu = it.nutrition || {};
+    f('kcal').value = nu.kcal == null ? '' : nu.kcal; f('protein').value = nu.protein == null ? '' : nu.protein;
+    f('carbs').value = nu.carbs == null ? '' : nu.carbs; f('fat').value = nu.fat == null ? '' : nu.fat; f('portion').value = nu.portion || '';
     f('mods').value = it.mods || ''; f('notes').value = (it.notes || []).join('\n'); f('pregnancy').value = (it.pregnancy || []).join('\n');
     $('#otherAl').innerHTML = L.ALLERGENS.filter(a => a.key !== 'gluten' && a.key !== 'lactose').map(a =>
       '<label class="chk"><input type="checkbox" data-al="' + a.key + '"' + (it.allergens.indexOf(a.key) >= 0 ? ' checked' : '') + '> ' + a.label + '</label>').join('');
@@ -139,6 +142,12 @@
   }
   function closeEdit() { $('#edit').hidden = true; document.body.classList.remove('lock'); S.editing = null; }
 
+  function nutriFromForm(old) {
+    const num = k => (f(k).value.trim() === '' ? '' : Number(f(k).value));
+    const n = Object.assign({}, old || {}, { kcal: num('kcal'), protein: num('protein'), carbs: num('carbs'), fat: num('fat'), portion: f('portion').value.trim() });
+    return n.kcal === '' ? undefined : n;
+  }
+
   function saveEdit() {
     const e = S.editing;
     const old = S.items.find(x => x.id === e.id) || {};
@@ -148,6 +157,7 @@
       desc: f('desc').value.trim(), gluten: f('gluten').value, lactose: f('lactose').value,
       glutenNote: f('glutenNote').value.trim(), lactoseNote: f('lactoseNote').value.trim(),
       origin: f('origin').value.trim(), ingredients: lines(f('ingredients').value), garnish: f('garnish').value.trim(),
+      nutrition: nutriFromForm(old.nutrition),
       vegan: f('vegan').checked, visible: f('visible').checked, mods: f('mods').value.trim(),
       notes: lines(f('notes').value), pregnancy: lines(f('pregnancy').value), image: e.image,
       allergens: [].concat(it_gl(f('gluten').value, 'gluten'), it_gl(f('lactose').value, 'lactose'), [...document.querySelectorAll('#otherAl input:checked')].map(x => x.dataset.al))
