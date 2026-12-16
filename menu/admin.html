@@ -145,6 +145,15 @@
       <span class="fl">אלרגנים נוספים</span><div id="otherAl"></div>
       <label class="chk"><input type="checkbox" id="f_vegan"> טבעונית</label>
 
+      <span class="fl">ערכים תזונתיים (הערכה)</span>
+      <div class="two">
+        <div><label class="fl" for="f_kcal">קלוריות</label><input class="field" id="f_kcal" type="number" inputmode="numeric" min="0" max="5000"></div>
+        <div><label class="fl" for="f_protein">חלבון (גרם)</label><input class="field" id="f_protein" type="number" inputmode="numeric" min="0" max="500"></div>
+        <div><label class="fl" for="f_carbs">פחמימה (גרם)</label><input class="field" id="f_carbs" type="number" inputmode="numeric" min="0" max="500"></div>
+        <div><label class="fl" for="f_fat">שומן (גרם)</label><input class="field" id="f_fat" type="number" inputmode="numeric" min="0" max="500"></div>
+      </div>
+      <label class="fl" for="f_portion">משקל או נפח מנה (למשל: ~400 גרם)</label><input class="field" id="f_portion" maxlength="120">
+
       <label class="fl" for="f_mods">שינויים אפשריים</label><textarea class="field" id="f_mods" maxlength="600"></textarea>
       <label class="fl" for="f_notes">הערות למלצר (שורה לכל הערה)</label><textarea class="field" id="f_notes" maxlength="1200"></textarea>
       <label class="fl" for="f_pregnancy">הערות להיריון (שורה לכל הערה)</label><textarea class="field" id="f_pregnancy" maxlength="600"></textarea>

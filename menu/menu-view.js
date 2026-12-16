@@ -51,6 +51,13 @@
     return out.join('');
   }
   const blk = (title, html) => (html ? '<div class="blk"><h4>' + title + '</h4>' + html + '</div>' : '');
+  function nutri(n) {
+    if (!n || !isFinite(Number(n.kcal)) || n.kcal === '') return '';
+    const m = (l, v, u) => (v === '' || v == null ? '' : '<span><b>' + escf(v) + '</b> ' + u + ' ' + l + '</span>');
+    return '<div class="nutri"><div class="kcal"><b>≈ ' + escf(n.kcal) + '</b> קלוריות<small>הערכה</small></div>' +
+      '<div class="macros">' + m('חלבון', n.protein, 'גרם') + m('פחמימה', n.carbs, 'גרם') + m('שומן', n.fat, 'גרם') + m('אלכוהול', n.alcohol, 'גרם') + '</div>' +
+      (n.portion ? '<div class="basis">למנה: ' + escf(n.portion) + (n.note ? ' · ' + escf(n.note) : '') + '. הערכה לפי מרכיבים ומשקל מקובל, לא מדידה.</div>' : '') + '</div>';
+  }
   const li = arr => (arr.length ? '<ul>' + arr.map(n => '<li>' + escf(n) + '</li>').join('') + '</ul>' : '');
 
   function dishHtml(it, drink) {
@@ -61,7 +68,7 @@
       '<div class="inner"><div class="row"><h3 class="name">' + escf(it.name) + '</h3>' + (it.price === '' || it.price == null ? '' : '<span class="price">' + escf(it.price) + ' ₪</span>') + '</div>' +
       (drink && it.origin ? '<div class="origin">' + escf(it.origin) + '</div>' : '') +
       (drink ? '' : '<div class="tags">' + tags(it) + '</div>') +
-      '<p class="desc">' + escf(it.desc) + '</p>' +
+      '<p class="desc">' + escf(it.desc) + '</p>' + nutri(it.nutrition) +
       blk('מרכיבים', li(it.ingredients || [])) +
       blk('גרניש', it.garnish ? '<p>' + escf(it.garnish) + '</p>' : '') +
       blk('הערות על אלרגנים', li(gnotes)) +
